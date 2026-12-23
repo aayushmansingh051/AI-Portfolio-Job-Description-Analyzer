@@ -1,4 +1,6 @@
-**AI-Powered Portfolio & Job Description Analyzer**
+                        **AI-Powered Portfolio & Job Description Analyzer**
+
+
 
 A full-stack, LLM-powered developer portfolio platform that replaces static resume pages with an interactive AI assistant, an evidence-based Job Description (JD) alignment analyzer, and a password-protected admin dashboard for live content updates.
 
