@@ -296,7 +296,7 @@ export default function App() {
       ? formattedProjects
       : formattedProjects.filter((p) => p.category === projectFilter);
 
-  const allCertifications = [
+  const rawCertifications = [
     ...(resume?.certifications || []).map((cert) => {
       const isAws = cert.toLowerCase().includes("aws");
       return {
@@ -327,6 +327,17 @@ export default function App() {
       verifyLabel: "Verify Certificate",
     })),
   ];
+
+  // Remove duplicate Tata GenAI / exact title duplicates
+  const seenCertKeys = new Set<string>();
+  const allCertifications = rawCertifications.filter((cert) => {
+    const key = cert.title.toLowerCase().includes("genai powered data analytics")
+      ? "tata-genai"
+      : cert.title.trim().toLowerCase();
+    if (seenCertKeys.has(key)) return false;
+    seenCertKeys.add(key);
+    return true;
+  });
 
   const handleContactSubmit = (e: FormEvent) => {
     e.preventDefault();
