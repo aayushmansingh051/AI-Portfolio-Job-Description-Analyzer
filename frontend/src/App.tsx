@@ -110,6 +110,18 @@ const CERT_ASSETS: Record<string, CertificateAsset> = {
       "/certificates/AWS_Academy_Graduate___Cloud_Foundations___Training_Badge_Badge20260618-32-p9octf.pdf",
     url: "https://www.credly.com/go/T4PbaNRL",
   },
+  deloitte: {
+    image: "/certificates/Deloitte_Forage_Simulation_Certificate.pdf",
+  },
+  tata: {
+    image:
+      "/certificates/Tata - GenAI Powered Data Analytics Forage Job Simulation_completion_certificate.pdf",
+    url: "https://www.theforage.com/completion-certificates/ifobHAoMjQs9s6bKS/gMTdCXwDdLYoXZ3wG_ifobHAoMjQs9s6bKS_6b33f9bc2dc29fea33097bac_1798574988149_completion_certificate.pdf",
+  },
+  forage: {
+    image:
+      "/certificates/Tata - GenAI Powered Data Analytics Forage Job Simulation_completion_certificate.pdf",
+  },
   dsa: {
     image: "/certificates/DSA-APNA COLLEGE (C++).pdf",
   },
@@ -840,7 +852,7 @@ export default function App() {
 
                     {cert.asset.image && (
                       <a
-                        href={cert.asset.image}
+                        href={encodeURI(cert.asset.image)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 transition hover:border-[#a5a6f6] hover:text-white"
@@ -977,13 +989,13 @@ export default function App() {
             {selectedCert.asset.image ? (
               selectedCert.asset.image.toLowerCase().endsWith(".pdf") ? (
                 <iframe
-                  src={selectedCert.asset.image}
+                  src={encodeURI(selectedCert.asset.image)}
                   title={selectedCert.title}
                   className="h-[460px] w-full rounded-xl border border-zinc-800 bg-zinc-950"
                 />
               ) : (
                 <img
-                  src={selectedCert.asset.image}
+                  src={encodeURI(selectedCert.asset.image)}
                   alt={selectedCert.title}
                   className="max-h-[460px] w-full rounded-xl border border-zinc-800 bg-zinc-950 object-contain"
                 />
@@ -1011,7 +1023,7 @@ export default function App() {
               )}
               {selectedCert.asset.image && (
                 <a
-                  href={selectedCert.asset.image}
+                  href={encodeURI(selectedCert.asset.image)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#a5a6f6] px-4 py-2 text-xs font-semibold text-[#0b0b10] transition hover:bg-[#b8b9ff]"
