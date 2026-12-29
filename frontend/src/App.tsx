@@ -46,6 +46,25 @@ interface CertificateAsset {
   image?: string;
 }
 
+interface StoredProject {
+  id?: string;
+  title: string;
+  description?: string;
+  category?: string;
+  github_url?: string;
+  live_url?: string;
+  tech_stack?: string[] | string;
+}
+
+interface StoredCertificate {
+  id: string;
+  title: string;
+  issuer?: string;
+  issued_date?: string;
+  verify_url?: string;
+  file_url?: string;
+}
+
 const PROJECT_LINKS: Record<string, { live?: string; github?: string }> = {
   "credit risk": {
     live: "https://credit-risk-predictor-9.onrender.com/",
@@ -127,6 +146,8 @@ type ProjectFilter = "All" | "AI/ML" | "LLMs & NLP";
 
 export default function App() {
   const [resume, setResume] = useState<ResumeData | null>(null);
+  const [storedProjects, setStoredProjects] = useState<StoredProject[]>([]);
+  const [storedCerts, setStoredCerts] = useState<StoredCertificate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [projectFilter, setProjectFilter] = useState<ProjectFilter>("All");
@@ -141,13 +162,28 @@ export default function App() {
   const [contactMsg, setContactMsg] = useState("");
   const [sentNotice, setSentNotice] = useState(false);
 
-  const fetchResume = async () => {
+  const fetchAllData = async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${API_URL}/resume`);
-      if (!res.ok) throw new Error("Failed to load resume data");
-      setResume(await res.json());
+      const [resumeRes, projectsRes, certsRes] = await Promise.all([
+        fetch(`${API_URL}/resume`),
+        fetch(`${API_URL}/projects`),
+        fetch(`${API_URL}/certificates`),
+      ]);
+
+      if (!resumeRes.ok) throw new Error("Failed to load resume data");
+      setResume(await resumeRes.json());
+
+      if (projectsRes.ok) {
+        const projectsData = await projectsRes.json();
+        setStoredProjects(Array.isArray(projectsData) ? projectsData : []);
+      }
+
+      if (certsRes.ok) {
+        const certsData = await certsRes.json();
+        setStoredCerts(Array.isArray(certsData) ? certsData : []);
+      }
     } catch {
       setError(
         "Could not connect to the Portfolio AI backend. Make sure FastAPI is running."
@@ -158,16 +194,13 @@ export default function App() {
   };
 
   useEffect(() => {
-    fetchResume();
+    fetchAllData();
   }, []);
 
   const fullName = resume?.name || "Aayushman Singh";
   const nameParts = fullName.trim().split(" ");
   const firstName = nameParts[0] || "Aayushman";
   const lastName = nameParts.slice(1).join(" ") || "";
-
-  const projectCount = resume?.projects?.length || 0;
-  const skillCount = resume?.skills?.length || 0;
 
   const initials = fullName
     .split(" ")
@@ -195,7 +228,7 @@ export default function App() {
     return "AI/ML";
   };
 
-  const formattedProjects = (resume?.projects || []).map((raw, idx) => {
+  const resumeProjects = (resume?.projects || []).map((raw) => {
     const [firstPart, ...rest] = raw.split(":");
     let title = firstPart.trim();
     let description = rest.join(":").trim();
@@ -208,23 +241,80 @@ export default function App() {
       description = "";
     }
 
-    const category = classifyProject(raw);
-    const links = findProjectLinks(raw);
-
     return {
-      id: idx + 1,
-      indexLabel: String(idx + 1).padStart(2, "0"),
       title,
       description,
-      category,
-      links,
+      category: classifyProject(raw),
+      links: findProjectLinks(raw),
     };
   });
+
+  const dynamicProjects = storedProjects.map((proj) => {
+    const combinedText = `${proj.title} ${proj.description || ""} ${proj.category || ""}`;
+    const rawCat = proj.category?.toLowerCase() || "";
+    const category: "AI/ML" | "LLMs & NLP" =
+      rawCat.includes("llm") || rawCat.includes("nlp")
+        ? "LLMs & NLP"
+        : classifyProject(combinedText);
+
+    return {
+      title: proj.title,
+      description: proj.description || "",
+      category,
+      links: {
+        live: proj.live_url || undefined,
+        github: proj.github_url || undefined,
+      },
+    };
+  });
+
+  const formattedProjects = [...resumeProjects, ...dynamicProjects].map(
+    (proj, idx) => ({
+      ...proj,
+      id: idx + 1,
+      indexLabel: String(idx + 1).padStart(2, "0"),
+    })
+  );
+
+  const projectCount = formattedProjects.length;
+  const skillCount = resume?.skills?.length || 0;
 
   const filteredProjects =
     projectFilter === "All"
       ? formattedProjects
       : formattedProjects.filter((p) => p.category === projectFilter);
+
+  const allCertifications = [
+    ...(resume?.certifications || []).map((cert) => {
+      const isAws = cert.toLowerCase().includes("aws");
+      return {
+        title: isAws
+          ? "AWS Academy Graduate - Cloud Foundations - Training Badge"
+          : cert,
+        subtitle: isAws ? "20 hours · Issued on 03/29/2026" : undefined,
+        asset: findCertAsset(cert),
+        verifyLabel: isAws ? "Verify on Credly" : "Verify Certificate",
+      };
+    }),
+    ...storedCerts.map((cert) => ({
+      title: cert.title,
+      subtitle: [
+        cert.issuer,
+        cert.issued_date && `Issued on ${cert.issued_date}`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      asset: {
+        url: cert.verify_url || undefined,
+        image: cert.file_url
+          ? cert.file_url.startsWith("http")
+            ? cert.file_url
+            : `${API_URL}${cert.file_url}`
+          : undefined,
+      },
+      verifyLabel: "Verify Certificate",
+    })),
+  ];
 
   const handleContactSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -283,7 +373,7 @@ export default function App() {
           </nav>
 
           <div className="flex items-center gap-3">
-            <AdminUploadModal onUpdated={fetchResume} />
+            <AdminUploadModal onUpdated={fetchAllData} />
             <a
               href="#contact"
               className="rounded-full border border-[#a5a6f6]/50 bg-[#a5a6f6]/10 px-5 py-1.5 text-sm font-medium text-[#a5a6f6] transition hover:bg-[#a5a6f6]/20"
@@ -419,7 +509,7 @@ export default function App() {
                 <p className="text-2xl font-bold text-white">
                   {projectCount > 0 ? projectCount : "—"}
                 </p>
-                <p className="mt-1 text-xs text-zinc-400">Parsed Projects</p>
+                <p className="mt-1 text-xs text-zinc-400">Total Projects</p>
               </div>
               <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
                 <p className="text-2xl font-bold text-white">
@@ -690,7 +780,7 @@ export default function App() {
         )}
 
         {/* Certifications Section */}
-        {resume?.certifications && resume.certifications.length > 0 && (
+        {allCertifications.length > 0 && (
           <section id="certifications" className="scroll-mt-24 space-y-6">
             <div className="space-y-1">
               <p className="font-mono text-xs tracking-widest text-[#a5a6f6] uppercase">
@@ -700,76 +790,68 @@ export default function App() {
             </div>
 
             <div className="grid gap-5 md:grid-cols-2">
-              {resume.certifications.map((cert, idx) => {
-                const asset = findCertAsset(cert);
-                const isAws = cert.toLowerCase().includes("aws");
-                return (
-                  <div
-                    key={idx}
-                    className="flex flex-col justify-between rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-6 transition hover:border-[#a5a6f6]/30"
-                  >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#a5a6f6]/20 bg-[#a5a6f6]/10 text-[#a5a6f6]">
-                        <Award className="h-4 w-4" />
-                      </div>
-                      <span className="rounded-full bg-[#a5a6f6] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#0b0b10]">
-                        Verified
-                      </span>
+              {allCertifications.map((cert, idx) => (
+                <div
+                  key={idx}
+                  className="flex flex-col justify-between rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-6 transition hover:border-[#a5a6f6]/30"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#a5a6f6]/20 bg-[#a5a6f6]/10 text-[#a5a6f6]">
+                      <Award className="h-4 w-4" />
                     </div>
-                    <p className="mt-4 text-sm font-semibold text-white">
-                      {isAws
-                        ? "AWS Academy Graduate - Cloud Foundations - Training Badge"
-                        : cert}
-                    </p>
-                    {isAws && (
-                      <p className="mt-1 font-mono text-[11px] text-zinc-400">
-                        20 hours · Issued on 03/29/2026
-                      </p>
-                    )}
-                    <div className="mt-5 flex flex-wrap items-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSelectedCert({
-                            title: isAws
-                              ? "AWS Academy Graduate - Cloud Foundations - Training Badge"
-                              : cert,
-                            asset,
-                          })
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#a5a6f6]/40 bg-[#a5a6f6]/10 px-3 py-1.5 text-xs font-medium text-[#a5a6f6] transition hover:bg-[#a5a6f6]/20 hover:text-white"
-                      >
-                        View Certificate
-                        <ArrowUpRight className="h-3.5 w-3.5" />
-                      </button>
-
-                      {asset.url && (
-                        <a
-                          href={asset.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 transition hover:border-[#a5a6f6] hover:text-white"
-                        >
-                          Verify on Credly
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      )}
-
-                      {asset.image && (
-                        <a
-                          href={asset.image}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 transition hover:border-[#a5a6f6] hover:text-white"
-                        >
-                          Open in New Tab
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      )}
-                    </div>
+                    <span className="rounded-full bg-[#a5a6f6] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#0b0b10]">
+                      Verified
+                    </span>
                   </div>
-                );
-              })}
+                  <p className="mt-4 text-sm font-semibold text-white">
+                    {cert.title}
+                  </p>
+                  {cert.subtitle && (
+                    <p className="mt-1 font-mono text-[11px] text-zinc-400">
+                      {cert.subtitle}
+                    </p>
+                  )}
+                  <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedCert({
+                          title: cert.title,
+                          asset: cert.asset,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#a5a6f6]/40 bg-[#a5a6f6]/10 px-3 py-1.5 text-xs font-medium text-[#a5a6f6] transition hover:bg-[#a5a6f6]/20 hover:text-white"
+                    >
+                      View Certificate
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </button>
+
+                    {cert.asset.url && (
+                      <a
+                        href={cert.asset.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 transition hover:border-[#a5a6f6] hover:text-white"
+                      >
+                        {cert.verifyLabel}
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+
+                    {cert.asset.image && (
+                      <a
+                        href={cert.asset.image}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 transition hover:border-[#a5a6f6] hover:text-white"
+                      >
+                        Open in New Tab
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
           </section>
         )}
@@ -923,7 +1005,7 @@ export default function App() {
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 px-4 py-2 text-xs font-medium text-zinc-200 transition hover:border-[#a5a6f6] hover:text-white"
                 >
-                  Verify on Credly
+                  Verify Certificate
                   <ExternalLink className="h-3.5 w-3.5" />
                 </a>
               )}
